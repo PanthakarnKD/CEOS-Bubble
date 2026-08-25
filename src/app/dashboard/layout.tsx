@@ -14,10 +14,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     setIsClient(true);
-    if (!localStorage.getItem('ceos_user')) {
+    if (!user) {
       router.push('/');
     }
-  }, [router]);
+  }, [user, router]);
 
   // Don't render anything until we check auth to prevent flicker
   if (!isClient) return null;
