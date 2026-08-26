@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { salesByPeriod, menuCategories, productsByCategory } from "@/lib/mock-data";
+import { useState, useEffect } from "react";
+import { subscribeToDocument } from "@/lib/firebase-services";
+import { AIInsightCard } from "@/components/ui/ai-insight-card";
 import {
   BarChart,
   Bar,
@@ -27,20 +28,51 @@ import {
 } from "lucide-react";
 
 type PeriodType = "today" | "7days" | "30days";
-type CategoryType = keyof typeof productsByCategory;
 
 export default function SalesPage() {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>("today");
-  const [selectedCategory, setSelectedCategory] = useState<CategoryType>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [chartType, setChartType] = useState<"area" | "bar">("area");
+  
+  const [salesByPeriod, setSalesByPeriod] = useState<any>(null);
+  const [productsByCategory, setProductsByCategory] = useState<any>(null);
+  const [menuCategories, setMenuCategories] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let loadedCount = 0;
+    const checkLoaded = () => {
+      loadedCount++;
+      if (loadedCount === 3) setLoading(false);
+    };
+
+    const unsub1 = subscribeToDocument("dashboard_data", "salesByPeriod", (data) => {
+      setSalesByPeriod(data);
+      checkLoaded();
+    });
+    const unsub2 = subscribeToDocument("dashboard_data", "productsByCategory", (data) => {
+      setProductsByCategory(data);
+      checkLoaded();
+    });
+    const unsub3 = subscribeToDocument("dashboard_data", "menuCategories", (data: any) => {
+      setMenuCategories(data?.data || []);
+      checkLoaded();
+    });
+
+    return () => { unsub1(); unsub2(); unsub3(); };
+  }, []);
+
+  if (loading) {
+    return <div className="p-8 text-center text-muted-foreground animate-pulse">กำลังโหลดข้อมูล Sales Analysis จาก Firebase...</div>;
+  }
 
   // Compute dynamic stats
-  const activeSalesData = salesByPeriod[selectedPeriod];
-  const totalSales = activeSalesData.reduce((acc, curr) => acc + curr.sales, 0);
-  const totalCups = activeSalesData.reduce((acc, curr) => acc + curr.cups, 0);
+  const activeSalesData = salesByPeriod?.[selectedPeriod] || [];
+  const totalSales = activeSalesData.reduce((acc: any, curr: any) => acc + curr.sales, 0);
+  const totalCups = activeSalesData.reduce((acc: any, curr: any) => acc + curr.cups, 0);
   const avgCupPrice = Math.round(totalSales / (totalCups || 1));
 
-  const activeProducts = productsByCategory[selectedCategory] || productsByCategory.all;
+  const activeProducts = productsByCategory?.[selectedCategory] || productsByCategory?.all || [];
 
   const periodLabels: Record<PeriodType, string> = {
     today: "วันนี้ (Today)",
@@ -124,6 +156,22 @@ export default function SalesPage() {
           </div>
         </div>
       </div>
+
+      {/* Real-time AI Sales Strategy Insight */}
+      <AIInsightCard
+        title={`วิเคราะห์ยอดขายและกลยุทธ์ (${periodLabels[selectedPeriod]})`}
+        context={`การวิเคราะห์ยอดขายร้านชานม ช่วงเวลา: ${periodLabels[selectedPeriod]}`}
+        summaryData={{
+          period: periodLabels[selectedPeriod],
+          totalSales: `฿${totalSales.toLocaleString()}`,
+          totalCups: `${totalCups.toLocaleString()} แก้ว`,
+          avgCupPrice: `฿${avgCupPrice}/แก้ว`,
+          topItem: activeProducts[0]?.name,
+          topItemSales: `${activeProducts[0]?.sales} แก้ว`,
+          selectedCategory: selectedCategory,
+        }}
+        defaultInsight={`ยอดขาย${periodLabels[selectedPeriod]}อยู่ที่ ฿${totalSales.toLocaleString()} (${totalCups.toLocaleString()} แก้ว) โดย ${activeProducts[0]?.name || "ชานมไต้หวัน"} มียอดขายสูงสุด แนะนำให้จัดเซ็ตคู่กับท็อปปิ้งเพื่อดัน Ticket Size ให้เกิน ฿${avgCupPrice + 15} ครับ`}
+      />
 
       {/* Main Charts & Menu Category Filter Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -236,24 +284,24 @@ export default function SalesPage() {
 
           {/* Menu Category Filter Dropdown/Pills */}
           <div className="flex gap-1.5 overflow-x-auto pb-3 mb-4 scrollbar-none">
-            {menuCategories.map((category) => (
+            {menuCategories?.map((category: any) => (
               <button
                 key={category.id}
-                onClick={() => setSelectedCategory(category.id as CategoryType)}
+                onClick={() => setSelectedCategory(category.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all ${
                   selectedCategory === category.id
                     ? "bg-primary text-white shadow-xs"
                     : "bg-muted text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {category.name.split(" ")[0]}
+                {category.name?.split(" ")[0]}
               </button>
             ))}
           </div>
 
           {/* Ranked Product List with Growth Badges */}
           <div className="space-y-3.5 flex-1 overflow-y-auto max-h-[300px] pr-1">
-            {activeProducts.map((product, i) => (
+            {activeProducts.map((product: any, i: number) => (
               <div
                 key={product.id}
                 className="flex items-center justify-between p-2.5 rounded-2xl hover:bg-muted/40 transition-all group"

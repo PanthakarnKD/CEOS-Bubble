@@ -88,7 +88,15 @@ export const productsByCategory = {
   ],
 };
 
-export const recentOrders = [
+export interface RecentOrderItem {
+  id: string;
+  item: string;
+  total: number;
+  status: string;
+  time: string;
+}
+
+export const recentOrders: RecentOrderItem[] = [
   { id: '#14205', item: 'ชานมไต้หวันไข่มุก (หวาน 50%)', total: 60, status: 'Completed', time: '2 นาทีที่แล้ว' },
   { id: '#14206', item: 'นมสดบราวน์ชูการ์พ่นไฟ + บุก', total: 85, status: 'Preparing', time: '5 นาทีที่แล้ว' },
   { id: '#14207', item: 'ชาเขียวมะลิใส (ไม่หวาน)', total: 50, status: 'Preparing', time: '7 นาทีที่แล้ว' },
@@ -885,7 +893,7 @@ export const initialProductList: ProductItem[] = [
     price: 60,
     cost: 18,
     status: 'พร้อมขาย',
-    imageColor: 'from-orange-200 to-orange-400',
+    imageColor: 'from-[#e3c29e] to-[#c99c6a]',
     isSignature: true,
   },
   {
@@ -895,7 +903,7 @@ export const initialProductList: ProductItem[] = [
     price: 60,
     cost: 20,
     status: 'พร้อมขาย',
-    imageColor: 'from-orange-400 to-orange-600',
+    imageColor: 'from-[#ff9a5e] to-[#e86d2c]',
     isSignature: false,
   },
   {
@@ -905,7 +913,7 @@ export const initialProductList: ProductItem[] = [
     price: 50,
     cost: 15,
     status: 'พร้อมขาย',
-    imageColor: 'from-green-200 to-green-400',
+    imageColor: 'from-[#a8e6cf] to-[#77ceac]',
     isSignature: false,
   },
   {
@@ -915,7 +923,7 @@ export const initialProductList: ProductItem[] = [
     price: 75,
     cost: 30,
     status: 'พร้อมขาย',
-    imageColor: 'from-green-400 to-green-600',
+    imageColor: 'from-[#79b77e] to-[#458c4b]',
     isSignature: true,
   },
   {
@@ -925,7 +933,7 @@ export const initialProductList: ProductItem[] = [
     price: 85,
     cost: 35,
     status: 'พร้อมขาย',
-    imageColor: 'from-yellow-700 to-orange-900',
+    imageColor: 'from-[#fdf5e6] to-[#d5b07c]',
     isSignature: true,
   },
   {
@@ -935,7 +943,7 @@ export const initialProductList: ProductItem[] = [
     price: 60,
     cost: 22,
     status: 'สินค้าหมด',
-    imageColor: 'from-stone-600 to-stone-800',
+    imageColor: 'from-[#5c4033] to-[#2b1b15]',
     isSignature: false,
   },
   {
@@ -945,7 +953,7 @@ export const initialProductList: ProductItem[] = [
     price: 65,
     cost: 25,
     status: 'พร้อมขาย',
-    imageColor: 'from-pink-300 to-rose-400',
+    imageColor: 'from-[#ffafbd] to-[#ffc3a0]',
     isSignature: false,
   },
 ];

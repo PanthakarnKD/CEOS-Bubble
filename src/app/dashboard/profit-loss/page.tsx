@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { profitLossMonthly, expenseBreakdown, plPeriodSummary } from "@/lib/mock-data";
+import { useState, useEffect } from "react";
+import { subscribeToDocument } from "@/lib/firebase-services";
+import { AIInsightCard } from "@/components/ui/ai-insight-card";
 import {
   ResponsiveContainer,
   BarChart,
@@ -34,11 +35,43 @@ import {
   Truck,
 } from "lucide-react";
 
-type Period = keyof typeof plPeriodSummary;
+type Period = "this_month" | "last_month" | "this_year";
 
 export default function ProfitLossPage() {
   const [selectedPeriod, setSelectedPeriod] = useState<Period>("this_month");
   const [viewType, setViewType] = useState<"bar" | "line">("bar");
+  const [loading, setLoading] = useState(true);
+
+  const [plPeriodSummary, setPlPeriodSummary] = useState<any>(null);
+  const [profitLossMonthly, setProfitLossMonthly] = useState<any>(null);
+  const [expenseBreakdown, setExpenseBreakdown] = useState<any>(null);
+
+  useEffect(() => {
+    let loadedCount = 0;
+    const checkLoaded = () => {
+      loadedCount++;
+      if (loadedCount === 3) setLoading(false);
+    };
+
+    const unsub1 = subscribeToDocument("dashboard_data", "plPeriodSummary", (data) => {
+      setPlPeriodSummary(data);
+      checkLoaded();
+    });
+    const unsub2 = subscribeToDocument("dashboard_data", "profitLossMonthly", (data: any) => {
+      setProfitLossMonthly(data?.data || []);
+      checkLoaded();
+    });
+    const unsub3 = subscribeToDocument("dashboard_data", "expenseBreakdown", (data: any) => {
+      setExpenseBreakdown(data?.data || []);
+      checkLoaded();
+    });
+
+    return () => { unsub1(); unsub2(); unsub3(); };
+  }, []);
+
+  if (loading || !plPeriodSummary) {
+    return <div className="p-8 text-center text-muted-foreground animate-pulse">กำลังโหลดข้อมูล P&L จาก Firebase...</div>;
+  }
 
   const summary = plPeriodSummary[selectedPeriod];
 
@@ -142,25 +175,22 @@ export default function ProfitLossPage() {
         </div>
       </div>
 
-      {/* AI Profit Strategy Card */}
-      <div className="bg-gradient-to-r from-[var(--color-pastel-orange)]/15 via-background to-[var(--color-pastel-yellow)]/20 p-6 rounded-3xl border border-white/80 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--color-pastel-orange)] to-[var(--color-pastel-red)] text-white flex items-center justify-center shrink-0 shadow-md">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <div>
-            <h4 className="font-bold text-foreground text-base flex items-center gap-2">
-              คำแนะนำเพิ่มกำไรจาก CEOS AI (Profit Optimizer)
-            </h4>
-            <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-              "เดือนนี้ค่า GP เดลิเวอรี่คิดเป็น <b>18% ของรายจ่ายทั้งหมด</b> แนะนำให้จัดโปรโมชั่น <i>'สะสมแต้มซื้อหน้าร้าน 10 ฟรี 1'</i> เพื่อดึงดูดลูกค้าสั่ง Walk-in จะช่วยประหยัดค่า GP และเพิ่มกำไรสุทธิได้ประมาณ <b>+12,400 บาท/เดือน</b>"
-            </p>
-          </div>
-        </div>
-        <button className="bg-primary hover:bg-[var(--color-pastel-red)] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-all shrink-0 cursor-pointer self-end md:self-auto">
-          เปิดใช้งานกลยุทธ์นี้
-        </button>
-      </div>
+      {/* Real-time AI Profit Optimization Insight */}
+      <AIInsightCard
+        title={`วิเคราะห์โครงสร้างต้นทุนและกำไร (${periodLabels[selectedPeriod]})`}
+        context={`การวิเคราะห์กำไร-ขาดทุน (P&L) ร้านชานมไข่มุก ช่วงเวลา: ${periodLabels[selectedPeriod]}`}
+        summaryData={{
+          period: periodLabels[selectedPeriod],
+          revenue: `฿${summary.revenue.toLocaleString()}`,
+          cogs: `฿${summary.cogs.toLocaleString()} (Food Cost ${Math.round((summary.cogs / summary.revenue) * 100)}%)`,
+          opex: `฿${summary.opex.toLocaleString()}`,
+          grossMargin: `${summary.grossMargin}%`,
+          netProfit: `฿${summary.netProfit.toLocaleString()}`,
+          netMargin: `${summary.netMargin}%`,
+          deliveryGPPercentage: "18% ของรายจ่ายทั้งหมด",
+        }}
+        defaultInsight={`เดือนนี้ค่า GP เดลิเวอรี่คิดเป็น 18% ของรายจ่ายทั้งหมด แนะนำให้จัดโปรโมชั่น 'สะสมแต้มซื้อหน้าร้าน 10 ฟรี 1' เพื่อดึงดูดลูกค้าสั่ง Walk-in จะช่วยประหยัดค่า GP และเพิ่มกำไรสุทธิได้ประมาณ +12,400 บาท/เดือนครับ`}
+      />
 
       {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -316,7 +346,7 @@ export default function ProfitLossPage() {
                   paddingAngle={4}
                   dataKey="percentage"
                 >
-                  {expenseBreakdown.map((entry, index) => (
+                  {expenseBreakdown.map((entry: any, index: number) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
@@ -337,7 +367,7 @@ export default function ProfitLossPage() {
 
           {/* Mini Legend List */}
           <div className="space-y-2 text-xs border-t border-border/40 pt-3 max-h-[140px] overflow-y-auto pr-1">
-            {expenseBreakdown.map((exp, i) => (
+            {expenseBreakdown.map((exp: any, i: number) => (
               <div key={i} className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: exp.color }} />

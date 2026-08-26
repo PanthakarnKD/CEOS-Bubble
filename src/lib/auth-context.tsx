@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { auth, db } from "./firebase";
-import { onAuthStateChanged, signOut, signInWithEmailAndPassword } from "firebase/auth";
+import { onAuthStateChanged, signOut, signInWithEmailAndPassword, signInAnonymously } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 
 export type Role = "staff" | "manager" | "ceo";
@@ -32,47 +32,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    // Check for demo user first
-    const storedDemoUser = localStorage.getItem("ceos_demo_user");
-    if (storedDemoUser) {
-      try {
-        setUser(JSON.parse(storedDemoUser));
-        setLoading(false);
-        return; // Don't subscribe to Firebase auth if in demo mode
-      } catch (e) {
-        localStorage.removeItem("ceos_demo_user");
-      }
-    }
-
-    // Normal Firebase Auth
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
+      // Always prioritize demo user if it exists in local storage
+      const storedDemoUser = localStorage.getItem("ceos_demo_user");
+      if (storedDemoUser) {
+        try {
+          setUser(JSON.parse(storedDemoUser));
+          setLoading(false);
+          return; // Ignore Firebase user data if in demo mode
+        } catch (e) {
+          localStorage.removeItem("ceos_demo_user");
+        }
+      }
+
+      if (firebaseUser && !firebaseUser.isAnonymous) {
         try {
           const docRef = doc(db, "users", firebaseUser.uid);
           const docSnap = await getDoc(docRef);
           
           if (docSnap.exists()) {
             const data = docSnap.data();
+            const isAdminEmail = firebaseUser.email === "puntagankundee@gmail.com";
             setUser({
               id: firebaseUser.uid,
-              name: data.name || "Unknown",
-              role: data.role as Role,
+              name: data.name || (isAdminEmail ? "Panthakarn (CEO)" : "Unknown"),
+              role: isAdminEmail ? "ceo" : (data.role as Role),
               email: firebaseUser.email || undefined,
               isDemo: false
             });
           } else {
+            const isAdminEmail = firebaseUser.email === "puntagankundee@gmail.com";
             setUser({
               id: firebaseUser.uid,
               name: firebaseUser.email || "Unknown",
-              role: "staff",
+              role: isAdminEmail ? "ceo" : "staff",
               email: firebaseUser.email || undefined,
               isDemo: false
             });
           }
         } catch (error) {
           console.error("Error fetching user role", error);
+          setUser(null);
         }
-      } else {
+      } else if (!storedDemoUser) {
         setUser(null);
       }
       setLoading(false);
@@ -88,11 +90,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const docRef = doc(db, "users", cred.user.uid);
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
-        const r = docSnap.data().role;
+        const r = email === "puntagankundee@gmail.com" ? "ceo" : docSnap.data().role;
         if (r === "staff") router.push("/dashboard/pos");
         else router.push("/dashboard");
       } else {
-        router.push("/dashboard");
+        if (email === "puntagankundee@gmail.com") {
+          router.push("/dashboard");
+        } else {
+          router.push("/dashboard/pos");
+        }
       }
     } catch (error) {
       console.error("Login failed", error);
@@ -100,23 +106,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const demoLogin = (role: Role) => {
-    let mockUser: User;
-    if (role === "ceo") {
-      mockUser = { id: "DEMO-CEO", name: "Somchai (Demo CEO)", role: "ceo", isDemo: true };
-    } else if (role === "manager") {
-      mockUser = { id: "DEMO-MGR", name: "ดาว (Demo Manager)", role: "manager", isDemo: true };
-    } else {
-      mockUser = { id: "DEMO-EMP", name: "เบนซ์ (Demo Staff)", role: "staff", isDemo: true };
-    }
+  const demoLogin = async (role: Role) => {
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+      
+      let mockUser: User;
+      if (role === "ceo") {
+        mockUser = { id: auth.currentUser?.uid || "DEMO-CEO", name: "Somchai (Demo CEO)", role: "ceo", isDemo: true };
+      } else if (role === "manager") {
+        mockUser = { id: auth.currentUser?.uid || "DEMO-MGR", name: "ดาว (Demo Manager)", role: "manager", isDemo: true };
+      } else {
+        mockUser = { id: auth.currentUser?.uid || "DEMO-EMP", name: "เบนซ์ (Demo Staff)", role: "staff", isDemo: true };
+      }
 
-    setUser(mockUser);
-    localStorage.setItem("ceos_demo_user", JSON.stringify(mockUser));
-    
-    if (role === "staff") {
-      router.push("/dashboard/pos");
-    } else {
-      router.push("/dashboard"); 
+      setUser(mockUser);
+      localStorage.setItem("ceos_demo_user", JSON.stringify(mockUser));
+      
+      if (role === "staff") {
+        router.push("/dashboard/pos");
+      } else {
+        router.push("/dashboard"); 
+      }
+    } catch (error) {
+      console.error("Demo login failed", error);
     }
   };
 

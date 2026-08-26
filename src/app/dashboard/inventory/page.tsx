@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { bubbleTeaInventory, InventoryItem } from "@/lib/mock-data";
+import { useState, useEffect } from "react";
+import { subscribeToInventory } from "@/lib/firebase-services";
+import { doc, setDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { InventoryItem } from "@/lib/mock-data";
+import { AIInsightCard } from "@/components/ui/ai-insight-card";
 import {
   AlertTriangle,
   CheckCircle,
@@ -23,7 +27,8 @@ type SortField = "id" | "name" | "category" | "stock" | "percentage" | "status" 
 type SortOrder = "asc" | "desc";
 
 export default function InventoryPage() {
-  const [inventory, setInventory] = useState<InventoryItem[]>(bubbleTeaInventory);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortField, setSortField] = useState<SortField>("percentage");
@@ -42,6 +47,14 @@ export default function InventoryPage() {
 
   const categories = ["all", "วัตถุดิบหลัก", "ท็อปปิ้ง", "น้ำเชื่อม", "นม/ครีม", "บรรจุภัณฑ์"];
   const unitOptions = ["kg", "กรัม", "ถุง", "ขวด", "กระป๋อง", "ใบ", "เส้น", "ลิตร"];
+
+  useEffect(() => {
+    const unsubscribe = subscribeToInventory((data) => {
+      setInventory(data);
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
 
   // Sort Handler
   const handleSort = (field: SortField) => {
@@ -93,7 +106,7 @@ export default function InventoryPage() {
     });
 
   // Handle Add Item Submit
-  const handleAddItem = (e: React.FormEvent) => {
+  const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItem.name.trim()) return;
 
@@ -121,16 +134,22 @@ export default function InventoryPage() {
       status: status,
     };
 
-    setInventory([createdItem, ...inventory]);
-    setNewItem({
-      name: "",
-      category: "วัตถุดิบหลัก",
-      stock: "",
-      maxStock: "",
-      unit: "kg",
-      minLevel: "",
-    });
-    setIsAddModalOpen(false);
+    try {
+      await setDoc(doc(db, "inventory", nextId), createdItem);
+      
+      setNewItem({
+        name: "",
+        category: "วัตถุดิบหลัก",
+        stock: "",
+        maxStock: "",
+        unit: "kg",
+        minLevel: "",
+      });
+      setIsAddModalOpen(false);
+    } catch (error) {
+      console.error("Error adding document: ", error);
+      alert("Error adding item to inventory.");
+    }
   };
 
   const lowStockCount = inventory.filter((i) => i.status === "Low Stock").length;
@@ -147,6 +166,10 @@ export default function InventoryPage() {
       <ArrowDown className="w-3.5 h-3.5 text-primary font-bold animate-in fade-in zoom-in-75 duration-200" />
     );
   };
+
+  if (loading) {
+    return <div className="p-8 text-center text-muted-foreground animate-pulse">กำลังโหลดข้อมูลคลังสินค้าจาก Firebase...</div>;
+  }
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6 relative">
@@ -205,6 +228,23 @@ export default function InventoryPage() {
           </div>
         </div>
       </div>
+
+      {/* Real-time AI Inventory Risk & Reorder Insight */}
+      <AIInsightCard
+        title="วิเคราะห์ความเสี่ยงสต๊อก & แนะนำการสั่งซื้อโดย CEOS AI"
+        context="การบริหารสต๊อกวัตถุดิบร้านชานมไข่มุก"
+        summaryData={{
+          totalItems: inventory.length,
+          inStockCount,
+          lowStockCount,
+          outOfStockCount,
+          criticalLowItems: inventory
+            .filter((i) => i.status === "Low Stock" || i.status === "Out of Stock")
+            .map((i) => `${i.name} (เหลือ ${i.stock} ${i.unit})`)
+            .slice(0, 4),
+        }}
+        defaultInsight={`ตรวจพบวัตถุดิบใกล้หมด ${lowStockCount} รายการ และหมดสต๊อก ${outOfStockCount} รายการ แนะนำให้รีบออก PO สั่งซื้อวัตถุดิบหลักและท็อปปิ้งที่มีสต๊อกต่ำกว่าเกณฑ์ทันที เพื่อไม่ให้กระทบต่อยอดขายช่วงพีคครับ`}
+      />
 
       {/* Filter and Search Bar */}
       <div className="bg-card p-4 rounded-3xl border shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
